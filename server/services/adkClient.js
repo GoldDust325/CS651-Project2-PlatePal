@@ -12,6 +12,8 @@ const validateAnalysisResponse = ajv.compile({
   definitions: analysisSchema.definitions
 });
 
+const { GoogleAuth } = require("google-auth-library");
+const cloudAuth = new GoogleAuth();
 
 // The ADK service allows up to 110 seconds (ADK_DEADLINE_SECONDS) for
 // identification plus coaching, so Express must wait slightly longer.
@@ -57,6 +59,24 @@ async function analyzeMeal(analysisRequest, options = {}) {
   }
 
   try {
+        // Authenticate Express when calling private Cloud Run ADK.
+    // Local ADK requests do not require a Cloud Run identity token.
+    const target = new URL(serviceUrl);
+
+    if (
+      target.protocol === "https:" &&
+      target.hostname.endsWith(".run.app")
+    ) {
+      const audience = target.origin;
+      const idTokenClient =
+        await cloudAuth.getIdTokenClient(audience);
+
+      const identityToken =
+        await idTokenClient.idTokenProvider.fetchIdToken(audience);
+
+      headers["X-Serverless-Authorization"] =
+        `Bearer ${identityToken}`;
+    }
     const response = await fetch(serviceUrl, {
       method: "POST",
       headers,
