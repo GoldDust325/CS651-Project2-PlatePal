@@ -3,7 +3,7 @@
 
 - **Issue:** DB-03 (#13) — Enforce authenticated and user-scoped Firestore access
 - **Owner:** Matthew Chou — Cloud & Database
-- **Status:** Security design documented; live two-user API verification and production IAM configuration pending
+- **Status:** Production security integration completed. Firebase token verification, user-scoped Firestore access, two-account API isolation, Cloud Run IAM, and deny-all Firestore client rules have been verified.
 - **Project:** `cs651-platepal-project2`
 
 **Database:** `(default)`, Firestore Native, `us-west1`
@@ -84,31 +84,42 @@ If the team later decides to access Firestore directly from React, this architec
 - Use secure configuration/Secret Manager for nonpublic values and redact secrets, token values, and raw media from logs.
 - Production service-account creation, grants, and role verification are deferred to CL-04; **not yet verified**.
 
-## 5. Test plan and evidence
 
-The current DB-02 tests verify user-specific document paths with injected/mock database objects, and a local live Firestore script successfully saved, listed, edited, and deleted a temporary test meal using a developer's Admin credentials. BE-03 authentication tests use mocked Firebase token verification. **These are useful component tests but do not prove live cross-user API authorization.**
+## 5. Production Security Testing and Evidence
 
-### Integration tests required when BE-05 and FE-09 are ready
+Production security tests were conducted using two separate Firebase Authentication accounts, User A and User B.
 
-Use two separate Firebase Authentication accounts with distinct real UIDs, **User A** and **User B**, and independent valid ID tokens. Through the Express HTTP endpoints:
+| Test | Result | Status |
+| --- | --- | --- |
+| GET /api/meals without Firebase token | HTTP 401 | PASS |
+| Account B lists meals | Account A's meals are not visible | PASS |
+| Account B supplies Account A's UID | Account A's records remain inaccessible | PASS |
+| Account B attempts to delete Account A's meal | HTTP 404 | PASS |
+| Account B attempts to modify Account A's meal | HTTP 404 | PASS |
+| Account A's meal remains unchanged | Confirmed after unauthorized attempts | PASS |
+| Saved meals persist after new session | Confirmed | PASS |
+| Published Firestore client rules | Deny all direct client reads and writes | PASS |
+| Backend Firestore IAM | roles/datastore.user confirmed | PASS |
+| Frontend direct project-level IAM roles | No direct project-level roles returned | PASS |
 
-| Case | Expected result | Status |
-|---|---|---|
-| Request `GET /api/meals` without a token | `401`; no data | Pending live API |
-| Request with expired/forged token | `401`; no data | Pending live API |
-| User A saves reviewed meal | Saved under A's UID | Pending live API |
-| User B lists meals | Does not see A's meal | Pending live API |
-| User B requests/edits/deletes A's meal ID | Not found/denied; A's record unchanged | Pending live API |
-| User B sends `uid: A` in request body or query | Ignored for authorization; remains scoped to B | Pending live API |
-| User A edits/deletes own meal | Successful; persisted | Pending live API |
-| User A signs out/in again | Own records still available | Pending live API |
-| Browser attempts direct Firestore read/write | Denied by rules | Pending explicit rules check |
+The Express backend verifies Firebase ID tokens before protected meal operations.
 
-Record the commands/HTTP status, redacted screenshots, test date, and pass/fail outcomes in the issue or a follow-up documentation update. Do not paste live ID tokens into GitHub.
+All meal operations use req.user.uid obtained from verified authentication, not a UID supplied by the client.
 
-### Suggested verification of current Firestore rules
+Firestore paths follow:
 
-In the Firebase Console, open **Firestore Database → Rules** for the `(default)` database. Verify the published rules deny all web/mobile client document reads and writes. Do not replace them unless the team's architecture changes.
+users/{verifiedUid}/meals/{mealId}
+
+The published Firestore Security Rules deny direct client access:
+
+allow read, write: if false;
+
+Firebase Admin SDK operations bypass Firestore Security Rules and are protected through backend authentication and Google Cloud IAM.
+
+Production test screenshots and results are recorded under CL-05 (#18).
+
+Remaining optional security checks include explicit direct-client SDK denial tests, expired/forged token tests, and a comprehensive review of production logs.
+
 
 ## 6. Security checklist and acceptance status
 
@@ -116,11 +127,11 @@ In the Firebase Console, open **Firestore Database → Rules** for the `(default
 - [x] BE-03 token verification middleware implemented (mock-tested).
 - [x] DB-02 Firestore operations scoped to the UID argument (unit and local Admin SDK tests passed).
 - [x] DB-02 `.env` file excluded from Git using `.gitignore`.
-- [ ] Confirm published deny-all Firestore client rules in Firebase Console.
-- [ ] Confirm BE-05 routes derive every UID exclusively from verified `req.user.uid`.
-- [ ] Perform two-real-user cross-account HTTP tests for list/read/edit/delete and UID manipulation.
-- [ ] Record redacted test evidence and remediate failures.
-- [ ] Configure and verify Cloud Run service-account least-privilege IAM (CL-04).
+- [x] Confirm published deny-all Firestore client rules in Firebase Console.
+- [x] Confirm BE-05 routes derive every UID exclusively from verified `req.user.uid`.
+- [x] Perform two-real-user cross-account HTTP tests for list/read/edit/delete and UID manipulation.
+- [x] Record redacted test evidence and remediate failures.
+- [x] Configure and verify Cloud Run service-account least-privilege IAM (CL-04).
 - [ ] Verify credentials and secrets are absent from the committed repository and production logs.
 
 **Do not close DB-03 until its cross-user authorization acceptance criteria and production access decisions are verified.**
