@@ -2,7 +2,7 @@
 
 **Issue:** DB-01 (#11) — Configure Firestore schema and user profiles  
 **Component owner:** Matthew Chou — Cloud & Database  
-**Status:** Database created; schema documented; live authentication/persistence integration pending  
+**Status:** Firestore schema implemented and production integration tested. Firebase Authentication, user-scoped meal storage, saved history, and companion preferences are integrated. Final review of temporary demonstration records remains pending.
 **Firebase project ID:** `cs651-platepal-project2`  
 **Firestore database:** `(default)` — Standard edition, Firestore Native, `us-west1`  
 
@@ -141,15 +141,24 @@ This metadata is **not** part of the BE-08 `analysisResponse` JSON schema. The b
 
 `savedAt` and `updatedAt` are **Firestore timestamp fields**, created by the backend when writing the document; they are omitted from the JSON example above to avoid pretending that a JSON string is a Firestore timestamp.
 
+
 ## 6. Queries and indexes
 
-Planned queries are scoped to the current user:
+The production Firestore queries use the authenticated user's Firebase UID.
 
-- List saved meals: read `users/{verifiedUid}/meals`, optionally ordered by `savedAt` descending.
-- Retrieve one meal: read `users/{verifiedUid}/meals/{mealId}`.
-- Retrieve preferences: read `users/{verifiedUid}`.
+- Meal history: Read `users/{verifiedUid}/meals`, ordered by `savedAt` descending.
+- Individual meal operations: Access `users/{verifiedUid}/meals/{mealId}`.
+- User profile and preferences: Access `users/{verifiedUid}`.
+- User goals: Access `users/{verifiedUid}/goals/current`.
 
-Use Firestore's default indexes initially. Only add custom/composite indexes if an implemented query actually requires one. No custom indexes have been documented as necessary yet.
+The existing meal-history query uses a single `savedAt` ordering field, which is supported by Firestore's automatic single-field indexes.
+
+No additional composite index is currently required by the reviewed meal storage service.
+
+Custom indexes should be created only when an implemented query requires them.
+
+Firebase Authentication manages user passwords. Firestore profiles contain application data such as display name, email, companion style, and timestamps. Passwords must never be stored in Firestore.
+
 
 ## 7. Authentication and security
 
@@ -162,29 +171,51 @@ Use Firestore's default indexes initially. Only add custom/composite indexes if 
 
 Do not commit `.env`, secret keys, OAuth tokens, or service-account JSON to GitHub.
 
-## 8. Setup completed and remaining integration
 
-**Completed in Firebase Console (November 19, 2026):**
+## 8. Production integration and verification
+
+**Completed:**
+
 - Created Firebase project `cs651-platepal-project2`.
-- Created the `(default)` Firestore Native database in `us-west1` in production mode.
-- Created a temporary `users/test-user-001` profile with `displayName`, `email`, `companionStyle`, and `createdAt`.
-- Created a nested `users/test-user-001/meals/test-meal-001` sample with a few representative fields.
+- Configured the default Firestore Native database in `us-west1`.
+- Implemented Firebase Authentication for registration and sign-in.
+- Implemented authenticated user profile initialization.
+- Implemented Firestore save, list, update, and delete operations.
+- Implemented companion-style preference updates.
+- Verified that saved meals persist after refreshing and signing in again.
+- Tested meal history with two separate Firebase accounts.
+- Verified that cross-account read, update, and delete attempts do not expose or modify another user's meals.
+- Confirmed that requests without valid Firebase authentication are rejected.
 
-**Still pending:**
-- Have the team review this proposed schema and finalize any storage-specific metadata.
-- Configure real Firebase Authentication and create profiles using actual UIDs.
-- Implement the DB-02 service and BE-05 routes; test explicit save, list, update, and delete.
-- Test persistence after page reload and test cross-user isolation (DB-03).
-- Replace/delete temporary test records after live integration.
+**User-scoped data access:**
+
+The Express backend verifies Firebase ID tokens and obtains the trusted UID from `req.user.uid`.
+
+User profiles are stored under `users/{uid}`.
+
+Meal records are stored under `users/{uid}/meals/{mealId}`.
+
+Companion preferences are stored in the authenticated user's profile.
+
+The frontend does not need direct Firestore Admin access.
+
+**Remaining cleanup:**
+
+Check whether temporary demonstration records such as `users/test-user-001` still exist. Remove them only after confirming they are not required for further testing.
+
+Retain the current user-scoped structure for production records.
+
 
 ## 9. Related project files/issues
 
-- BE-08: `server/schemas/analysis.schema.json` and `server/tests/analysis.fixtures.json`
-- BE-03: `server/middleware/verifyFirebaseToken.js`
-- DB-02: `server/services/firestoreMeals.js` (planned)
-- BE-05: `server/routes/meals.js` (planned)
-- FE-09/FE-10: Firebase Authentication sign-in and registration integration
+- BE-08: `server/schemas/analysis.schema.json` — Shared analysis contract.
+- BE-03: `server/middleware/verifyFirebaseToken.js` — Firebase token verification.
+- DB-02: `server/services/firestoreMeals.js` — Implemented meal storage service.
+- BE-05: `server/routes/meals.js` — Implemented meal CRUD endpoints.
+- BE-06: `server/routes/preferences.js` — Implemented companion preference updates.
+- FE-09/FE-10: Firebase Authentication sign-in and account creation integration.
 
 ---
 
-**DB-01 acceptance note:** This document supplies a schema and full example reviewed analysis record. Actual authenticated UID enforcement and application-level save/history functionality are not yet verified and should not be marked complete until DB-02/DB-03 and backend/frontend integration tests succeed.
+
+**DB-01 acceptance note:** The Firestore schema supports user profiles, reviewed meal storage, saved history, companion preferences, and user-scoped access. The production application has passed authentication, persistence, and cross-account API isolation tests. Review temporary demonstration records before final database cleanup.
