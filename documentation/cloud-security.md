@@ -8,7 +8,7 @@
 Frontend, Express backend, private Python ADK, Firebase
 Authentication, Firestore, Google Photos Picker, and
 Gemini integration have been tested successfully.
-Final reproducibility documentation and security review pending.
+Reproducible setup guidance documented. Final IAM, OAuth, billing, and security verification pending.
 
 ## 1. Deployed services and security boundaries
 
@@ -263,7 +263,7 @@ Before the final demonstration, confirm the billing budget, notification recipie
 | Full repository and IAM security audit | Further verification recommended |
 | Google Photos unrestricted public access | Not yet verified |
 | Billing configuration and alert recipients | Final verification recommended |
-| Reproducible deployment instructions | Remaining CL-04 requirement |
+| Reproducible deployment guidance | Documented in Section 10; full setup reproduction not yet independently verified |
 
 
 ## 10. Reproducible Deployment and Security Verification
