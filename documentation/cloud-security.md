@@ -403,7 +403,5 @@ Do not include real API keys, OAuth access tokens,
 Firebase ID tokens, or service-account private keys
 in the repository or test evidence.
 
-CL-04 implementation is substantially complete.
-
-The remaining acceptance task is to document reproducible setup and verification procedures using placeholder values rather than credentials.
+CL-04 production configuration and reproducible setup guidance are documented. Final IAM, Secret Manager, OAuth, billing, and security verification remains pending.
 
