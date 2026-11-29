@@ -17,7 +17,7 @@ users/{firebaseAuthUid}
 users/{firebaseAuthUid}/meals/{mealId}
 ```
 
-The React frontend authenticates with Firebase Authentication, gets a Firebase **ID token**, and sends it to protected Express routes as `Authorization: Bearer <ID_TOKEN>`. BE-03 middleware (`server/middleware/verifyFirebaseToken.js`) verifies the token with Firebase Admin Auth and sets the trusted `req.user.uid`. The Express meal routes (BE-05, pending integration) must call DB-02 storage functions with **that verified UID only**. A UID from JSON, query parameters, or URL paths is never authority to select a user's records.
+The React frontend authenticates with Firebase Authentication, gets a Firebase **ID token**, and sends it to protected Express routes as `Authorization: Bearer <ID_TOKEN>`. BE-03 middleware (`server/middleware/verifyFirebaseToken.js`) verifies the token with Firebase Admin Auth and sets the trusted `req.user.uid`. The implemented Express meal routes (BE-05) call DB-02 storage functions with **that verified UID only**. A UID from JSON, query parameters, or URL paths is never authority to select a user's records.
 
 ```text
 React + Firebase sign-in
@@ -37,13 +37,13 @@ users/{req.user.uid}/meals/{mealId}
 
 - **BE-03**: `server/middleware/verifyFirebaseToken.js` verifies token signatures/validity via `verifyIdToken`, rejects missing/invalid/expired tokens, and creates the trusted request context.
 - **DB-02**: `server/services/firestoreMeals.js` provides `saveMeal(uid, data)`, `listMeals(uid)`, `updateMeal(uid, mealId, data)`, and `deleteMeal(uid, mealId)`. Each operation builds its document path under `users/{uid}/meals`. It validates analysis payloads, requires `reviewed === true` for save/update, handles missing meal IDs, and limits stored source metadata.
-- **BE-05 (integration pending)**: The Express route must pass **only `req.user.uid`** into DB-02 methods, after BE-03 authentication. The service's `uid` parameter is not itself an authentication boundary; the caller must be trusted.
-- **DB-03**: Document and test the complete user-access boundary, including two-account attacks and Cloud IAM settings.
-- **CL-04 (later)**: Configure the deployed service identity and production secrets.
+- **BE-05 (implemented):** The Express meal routes pass only the verified `req.user.uid` to DB-02 storage functions after Firebase token verification.
+- **DB-03:** Production tests verified that cross-account read, update, and delete attempts cannot access another user's meal records.
+- **CL-04 (completed):** Dedicated Cloud Run service identities, Firestore IAM permissions, Secret Manager access, and private ADK authentication were verified.
 
 ### Required BE-05 integration pattern
 
-The backend developer should wire protected routes using this pattern (illustrative only; not a claim that BE-05 is implemented):
+The implemented BE-05 routes follow this verified pattern:
 
 ```javascript
 // After verifyFirebaseToken has run:
@@ -82,7 +82,8 @@ If the team later decides to access Firestore directly from React, this architec
 - Give the ADK service only the permissions it needs. The ADK service does not automatically need permission to read all meal records.
 - Review Cloud Run invoker permissions separately from Firestore IAM. Firestore IAM authorizes the **backend identity**, but does not enforce which app user may access which meal; that isolation remains the responsibility of authenticated Express routes.
 - Use secure configuration/Secret Manager for nonpublic values and redact secrets, token values, and raw media from logs.
-- Production service-account creation, grants, and role verification are deferred to CL-04; **not yet verified**.
+- Production IAM verification was completed under CL-04 (#17). The backend service account has `roles/datastore.user`, and the frontend service account has no directly assigned project-level roles. Private ADK access and Gemini Secret Manager permissions were also verified. A broader inherited-permissions audit remains outside the completed checks.
+
 
 
 ## 5. Production Security Testing and Evidence
@@ -142,9 +143,10 @@ Remaining optional security checks include explicit direct-client SDK denial tes
 - DB-02 (#12) — `server/services/firestoreMeals.js`
 - DB-03 (#13) — this document
 - BE-03 (#32) — `server/middleware/verifyFirebaseToken.js`
-- BE-05 (#34) — Express meal routes (pending)
-- FE-09 (#28) — real frontend Firebase sign-in (pending)
-- CL-04 (#17) — Cloud IAM/secrets (pending)
+- BE-05 (#34) — Express meal routes (implemented)
+- FE-09 (#28) — Frontend Firebase sign-in (implemented)
+- CL-04 (#17) — Cloud IAM and secrets (completed; issue closed)
+
 
 ## Official references
 
