@@ -23,28 +23,68 @@ Final reproducibility documentation and security review pending.
 Frontend: `https://platepal-frontend-cgbwb6jlea-uw.a.run.app`
 Backend health endpoint: `https://platepal-backend-1093919822699.us-west1.run.app/api/health`
 
+
 ## 2. Verified IAM configuration
 
-- Backend Cloud Run revision runs as `platepal-backend@cs651-platepal-project2.iam.gserviceaccount.com`.
-- Frontend Cloud Run revision runs as `platepal-frontend@cs651-platepal-project2.iam.gserviceaccount.com`.
-- Backend identity has the project-level `roles/datastore.user` role for Firestore reads and writes.
-- A project IAM policy query returned no direct project-level roles for the frontend identity. It should not be granted Firestore permissions.
-- Use service identity / Application Default Credentials. Do not download a service-account JSON key or put one in an image.
+The production deployment uses three dedicated Cloud Run service accounts:
 
-Verify identities:
+- Frontend:
+  `platepal-frontend@cs651-platepal-project2.iam.gserviceaccount.com`
+- Backend:
+  `platepal-backend@cs651-platepal-project2.iam.gserviceaccount.com`
+- Python ADK:
+  `platepal-adk@cs651-platepal-project2.iam.gserviceaccount.com`
+
+**IAM configuration:**
+
+- The backend service account has `roles/datastore.user` for Firestore operations.
+- The backend service account has `roles/run.invoker` on the private ADK Cloud Run service.
+- The ADK service account has `roles/secretmanager.secretAccessor` for the Gemini API key stored in Secret Manager.
+- The frontend service account does not require direct Firestore or Gemini Secret Manager access.
+- All services use Google Cloud service identities and Application Default Credentials rather than downloaded service-account JSON keys.
+
+**Verify deployed service identities:**
 
 ```sh
-gcloud run services describe platepal-backend --region us-west1 --format="value(spec.template.spec.serviceAccountName)"
 gcloud run services describe platepal-frontend --region us-west1 --format="value(spec.template.spec.serviceAccountName)"
+
+gcloud run services describe platepal-backend --region us-west1 --format="value(spec.template.spec.serviceAccountName)"
+
+gcloud run services describe platepal-adk --region us-west1 --format="value(spec.template.spec.serviceAccountName)"
 ```
 
-Verify backend Firestore role:
+**Verify backend Firestore permissions:**
 
 ```sh
 gcloud projects get-iam-policy cs651-platepal-project2 --flatten="bindings[].members" --filter="bindings.members:platepal-backend@cs651-platepal-project2.iam.gserviceaccount.com" --format="value(bindings.role)"
 ```
 
-**To verify later:** Check resource-level grants, service-account impersonation permissions, and which identities can deploy or invoke Cloud Run. Apply only roles necessary for each service. The broad project-level Firestore role should be reviewed if access requirements change.
+**Verify private ADK Cloud Run permissions:**
+
+```sh
+gcloud run services get-iam-policy platepal-adk --region us-west1 --project cs651-platepal-project2
+```
+
+Confirm that the backend service account has Cloud Run Invoker permission and that the ADK service is not publicly invokable.
+
+**Verify Secret Manager permissions:**
+
+```sh
+gcloud secrets get-iam-policy platepal-gemini-api-key --project cs651-platepal-project2
+```
+
+Confirm that the ADK service account has Secret Manager Secret Accessor permission for the Gemini secret. Check project-level inherited permissions as well.
+
+**Remaining security verification:**
+
+- Review project-level and resource-level IAM bindings.
+- Verify that no unnecessary identities have Secret Manager access.
+- Review service-account impersonation and deployment permissions.
+- Confirm that the frontend identity has no unnecessary access to protected resources.
+- Apply least-privilege permissions and review access regularly.
+
+The production authentication, Firestore, and backend-to-ADK integration tests passed. The current IAM bindings should be independently checked before the final security sign-off.
+
 
 ## 3. User authentication and Firestore isolation
 
@@ -162,28 +202,38 @@ If the OAuth application remains in Testing mode, access may be limited to appro
 
 Access by accounts outside the OAuth test-user list and any required Google verification should be reviewed before public release.
 
-
 ## 7. Billing and logging
 
-- Billing is enabled for `cs651-platepal-project2`.
-- Three Cloud Run services are deployed:
+Billing is enabled for the Google Cloud project `cs651-platepal-project2`.
+
+Three Cloud Run services are deployed:
 
 - `platepal-frontend` — Public React/Vite website
 - `platepal-backend` — Express API with Firebase authentication
 - `platepal-adk` — Private Python ADK service
 
-The services use minimum-instance and maximum-instance settings intended to limit unnecessary costs.
+The services use minimum-instance and maximum-instance settings intended to limit unnecessary costs. These settings do not guarantee a specific monthly bill.
 
-Billing is enabled. The project owner previously reported configuring a $5 monthly budget with spending alerts.
+**Billing and budget configuration:**
 
-The actual saved budget configuration, alert recipients, and current spending should be verified in Google Cloud Billing.
+- The project owner reported configuring a $5 monthly budget.
+- Actual-spend alerts were configured at 50%, 90%, and 100%.
+- The saved budget scope, alert recipients, and current spending should be verified in Google Cloud Billing.
 
-Budget alerts do not automatically stop spending.
+Budget alerts do not automatically stop spending. Cloud Run usage, Gemini API requests, Firestore operations, and other billable services may incur charges.
 
-- Project owner reports creating a **$5 monthly budget** for only this project with actual-spend alerts at 50%, 90%, and 100%. Confirm the saved budget, recipients, and scope in Billing > Budgets & caps.
-- **Budget alerts do not stop spending automatically.** Free-trial credit and savings settings can affect when alerts appear.
-- Do not log Authorization headers, Google Photos OAuth tokens, API keys, entire meal images/audio, or raw user-provided sensitive data.
-- Review Cloud Run logs only for status codes, request IDs, latencies, and safely redacted error details.
+**Logging and security:**
+
+- Do not log Firebase Authorization headers, Google Photos OAuth tokens, Gemini API keys, or service-account credentials.
+- Do not log complete meal images, audio recordings, or sensitive user-provided information.
+- Review Cloud Run logs for HTTP status codes, request IDs, response times, and safely redacted error details.
+- Restrict access to production logs using appropriate IAM permissions.
+- Review logs periodically for unexpected errors, unauthorized access attempts, and unusual resource usage.
+
+**Final verification:**
+
+Before the final demonstration, confirm the billing budget, notification recipients, current spending, Cloud Run instance limits, and logging configuration in Google Cloud Console.
+
 
 ## 8. Secure build and source handling
 
