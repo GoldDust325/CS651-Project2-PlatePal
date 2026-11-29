@@ -3,7 +3,12 @@
 **Issue:** CL-04 (#17) — Configure Cloud IAM, secrets, and production settings
 **Project:** `cs651-platepal-project2`
 **Region:** `us-west1` (Oregon)
-**Status:** Baseline service identity, CORS, and budget configuration established; credentials, OAuth, ADK authorization, and integration tests remain pending.
+
+**Status:** Production Cloud Run deployment completed.
+Frontend, Express backend, private Python ADK, Firebase
+Authentication, Firestore, Google Photos Picker, and
+Gemini integration have been tested successfully.
+Final reproducibility documentation and security review pending.
 
 ## 1. Deployed services and security boundaries
 
@@ -12,7 +17,8 @@
 | React/Vite frontend | `platepal-frontend` | `platepal-frontend@cs651-platepal-project2.iam.gserviceaccount.com` | Public static website; no direct Firestore Admin access |
 | Node/Express backend | `platepal-backend` | `platepal-backend@cs651-platepal-project2.iam.gserviceaccount.com` | Public HTTPS entry point, with Firebase ID-token verification on protected API routes |
 | Firestore | `(default)` database | Backend identity has `roles/datastore.user` | Server SDK accesses `users/{uid}/meals/{mealId}`; users must be scoped to the verified UID |
-| Python ADK | Not deployed yet | To be determined | Prefer private Cloud Run service invoked by authenticated backend |
+| Python ADK | `platepal-adk` | `platepal-adk@cs651-platepal-project2.iam.gserviceaccount.com` | Private Cloud Run service; invoked by the Express backend using a Google Cloud ID token |
+
 
 Frontend: `https://platepal-frontend-cgbwb6jlea-uw.a.run.app`
 Backend health endpoint: `https://platepal-backend-1093919822699.us-west1.run.app/api/health`
