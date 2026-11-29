@@ -23,8 +23,6 @@ Final reproducibility documentation and security review pending.
 Frontend: `https://platepal-frontend-cgbwb6jlea-uw.a.run.app`
 Backend health endpoint: `https://platepal-backend-1093919822699.us-west1.run.app/api/health`
 
-**Important:** The current React interface does not yet implement live Firebase sign-in, and the backend protected routes still return `501 NOT_IMPLEMENTED` until the API integration is completed. Successfully loading the website or the health endpoint does not prove end-to-end authorization.
-
 ## 2. Verified IAM configuration
 
 - Backend Cloud Run revision runs as `platepal-backend@cs651-platepal-project2.iam.gserviceaccount.com`.
@@ -192,7 +190,7 @@ Budget alerts do not automatically stop spending.
 - `.gitignore` excludes local `.env` files; `.env.example` contains placeholders only.
 - Root and frontend `.gcloudignore` files exclude local `.env` files, node_modules, and unnecessary files from source deployment.
 - Root `.dockerignore` excludes local credentials and build artifacts from backend Docker build context.
-- Do not commit credentials or include them in a Vite `VITE_` environment variable; those variables are embedded in the browser bundle.
+- Do not commit private credentials or secrets. Public configuration values, including OAuth client IDs and API endpoint URLs, may be included in Vite VITE_ variables. Never include Gemini API keys, OAuth client secrets, or access tokens in the frontend bundle.
 - Before new commits, review staged filenames (`git diff --cached --name-only`) and check for accidental keys or secret values. Conduct a project-wide secret review before final submission.
 
 
@@ -216,6 +214,144 @@ Budget alerts do not automatically stop spending.
 | Google Photos unrestricted public access | Not yet verified |
 | Billing configuration and alert recipients | Final verification recommended |
 | Reproducible deployment instructions | Remaining CL-04 requirement |
+
+
+## 10. Reproducible Deployment and Security Verification
+
+### Prerequisites
+
+- Google Cloud project with billing enabled
+- Google Cloud CLI installed and authenticated
+- Firebase Authentication and Firestore configured
+- Cloud Run, Secret Manager, and required Google APIs enabled
+- Google Photos Picker API and OAuth Web client configured
+- Access to the PlatePal GitHub repository
+
+Project: `cs651-platepal-project2`
+Region: `us-west1`
+
+### Runtime service accounts
+
+The deployment uses separate service accounts:
+
+- `platepal-frontend`
+- `platepal-backend`
+- `platepal-adk`
+
+Use dedicated service identities instead of downloading
+service-account JSON keys.
+
+Verify deployed service identities:
+
+```sh
+gcloud run services describe platepal-frontend --region us-west1 --format="value(spec.template.spec.serviceAccountName)"
+
+gcloud run services describe platepal-backend --region us-west1 --format="value(spec.template.spec.serviceAccountName)"
+
+gcloud run services describe platepal-adk --region us-west1 --format="value(spec.template.spec.serviceAccountName)"
+```
+
+### Required IAM permissions
+
+- Backend identity: Firestore access using `roles/datastore.user`.
+- Backend identity: `roles/run.invoker` on the private ADK service.
+- ADK identity: `roles/secretmanager.secretAccessor` on the Gemini secret.
+- Frontend identity: no Firestore Admin or Gemini secret access.
+
+Verify service permissions with Google Cloud IAM before deployment.
+
+### Secret Manager
+
+Secret name: `platepal-gemini-api-key`
+
+Create a secret in a new environment using Google Secret Manager.
+
+Add the actual Gemini API key securely through the Google
+Cloud Console or a protected local file.
+
+Grant access only to the ADK runtime service account.
+
+The ADK service receives the secret as the `GOOGLE_API_KEY`
+environment variable.
+
+Never commit actual secret values to GitHub.
+
+### Cloud Run configuration
+
+Frontend:
+- Service: `platepal-frontend`
+- Public HTTPS access
+- Built using React/Vite
+- Public API and OAuth settings supplied during the Vite build
+
+Backend:
+- Service: `platepal-backend`
+- Protected routes verify Firebase ID tokens
+- Uses its dedicated service account
+- Connects to Firestore and the private ADK service
+
+ADK:
+- Service: `platepal-adk`
+- Private Cloud Run access
+- Uses its dedicated service account
+- Receives the Gemini key from Secret Manager
+
+### Environment configuration
+
+Frontend build variables:
+- `VITE_GOOGLE_PHOTOS_CLIENT_ID=<PUBLIC_OAUTH_CLIENT_ID>`
+- `VITE_API_BASE_URL=<BACKEND_HTTPS_ORIGIN>`
+- `VITE_MEAL_ANALYSIS_URL=<BACKEND_HTTPS_ORIGIN>/api/analyze`
+
+Backend variables:
+- `FIREBASE_PROJECT_ID=<PROJECT_ID>`
+- `ALLOWED_ORIGINS=<FRONTEND_HTTPS_ORIGIN>`
+- `ADK_SERVICE_URL=<PRIVATE_ADK_SERVICE_URL>`
+
+Use the repository's example environment files for
+additional non-secret settings.
+
+### Google Photos OAuth
+
+Configure the production frontend origin as an authorized
+JavaScript origin for the OAuth Web client.
+
+Enable the Google Photos Picker API.
+
+If the application is in OAuth Testing mode, configure
+the intended test accounts.
+
+Verify Google Photos access using a separate account.
+
+### Production verification
+
+1. Open the deployed frontend.
+2. Register a new Firebase user.
+3. Sign in and open the meal analysis application.
+4. Select an image through Google Photos Picker.
+5. Record an optional audio description.
+6. Run Gemini meal analysis.
+7. Correct the analysis if needed.
+8. Save a meal to Firestore.
+9. Refresh and confirm history persists.
+10. Verify Account B cannot access Account A's meals.
+11. Verify unauthorized API requests return HTTP 401.
+12. Confirm private ADK access and Gemini integration work.
+
+### Final security review
+
+- Check Cloud Run runtime service accounts.
+- Review IAM roles for unnecessary permissions.
+- Confirm Secret Manager access restrictions.
+- Confirm the ADK service is not publicly invokable.
+- Review OAuth test-user and verification settings.
+- Check GitHub for accidentally committed credentials.
+- Verify budget alerts and billing scope.
+- Review production logs for sensitive information.
+
+Do not include real API keys, OAuth access tokens,
+Firebase ID tokens, or service-account private keys
+in the repository or test evidence.
 
 CL-04 implementation is substantially complete.
 
