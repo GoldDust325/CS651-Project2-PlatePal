@@ -13,6 +13,7 @@ import { mealsApi } from './lib/meals';
 import { goalsApi } from './lib/goals';
 import { buildSourceMetadata, prepareMealForSave } from './lib/mealHistory';
 import { useAuth } from './AuthProvider';
+import { initializeUserProfile, updateCompanionPreference } from './lib/auth';
 import '../css/app.css';
 
 export default function App() {
@@ -20,6 +21,9 @@ export default function App() {
   const [mealImage, setMealImage] = useState(null);
   const [mealAudio, setMealAudio] = useState(null);
   const [companion, setCompanion] = useState('Casual');
+  const [preferenceError, setPreferenceError] = useState('');
+  const [preferenceBusy, setPreferenceBusy] = useState(true);
+  const preferenceRequest = useRef(null);
   const [analysis, setAnalysis] = useState(null);
   const [imageError, setImageError] = useState('');
   const [analysisError, setAnalysisError] = useState('');
@@ -32,6 +36,49 @@ export default function App() {
   const activeRequest = useRef(null);
   const activeSave = useRef(null);
   const previousUser = useRef(user?.uid);
+  // BE-06: Restore the authenticated user's saved companion preference.
+useEffect(() => {
+  if (sessionLoading) return;
+
+  let active = true;
+
+  preferenceRequest.current?.abort();
+  preferenceRequest.current = null;
+
+  setCompanion('Casual');
+  setPreferenceError('');
+  setPreferenceBusy(true);
+
+  if (!user?.uid) {
+    setPreferenceBusy(false);
+    return;
+  }
+
+  initializeUserProfile()
+    .then(profile => {
+      if (!active) return;
+
+      const styles = {
+        casual: 'Casual',
+        strict: 'Strict',
+        athlete: 'Athlete',
+      };
+
+      setCompanion(styles[profile.companionStyle] || 'Casual');
+    })
+    .catch(error => {
+      if (active) setPreferenceError(error.message);
+    })
+    .finally(() => {
+      if (active) setPreferenceBusy(false);
+    });
+
+  return () => {
+    active = false;
+    preferenceRequest.current?.abort();
+    preferenceRequest.current = null;
+  };
+}, [user?.uid, sessionLoading]);
 
   useEffect(() => () => { if (mealImage) URL.revokeObjectURL(mealImage.url); }, [mealImage]);
   useEffect(() => () => { if (mealAudio) URL.revokeObjectURL(mealAudio.url); }, [mealAudio]);
@@ -106,11 +153,41 @@ export default function App() {
     setMealAudio(file ? { file, url: URL.createObjectURL(file), name: file.name, ...details } : null);
   }
 
-  function changeCompanion(value) {
-    if (value === companion) return;
-    clearAnalysis();
-    setCompanion(value);
+  // BE-06: Persist companion changes through the authenticated API.
+async function changeCompanion(value) {
+  if (value === companion || preferenceBusy
+      || preferenceRequest.current || !user?.uid) return;
+
+  const request = new AbortController();
+  preferenceRequest.current = request;
+
+  setPreferenceBusy(true);
+  setPreferenceError('');
+
+  try {
+    await updateCompanionPreference(value, {
+      signal: AbortSignal.any([
+        request.signal,
+        AbortSignal.timeout(10000),
+      ]),
+    });
+
+    if (preferenceRequest.current === request) {
+      clearAnalysis();
+      setCompanion(value);
+    }
+  } catch (error) {
+    if (preferenceRequest.current === request
+        && error.name !== 'AbortError') {
+      setPreferenceError(error.message);
+    }
+  } finally {
+    if (preferenceRequest.current === request) {
+      preferenceRequest.current = null;
+      setPreferenceBusy(false);
+    }
   }
+}
 
   function resetMeal() {
     clearAnalysis();
@@ -163,6 +240,12 @@ export default function App() {
           </div>
           <div className="workspace-controls">
             <CompanionSelector value={companion} onChange={changeCompanion} />
+            {preferenceBusy && (
+  <p role="status">Loading or saving preference...</p>
+)}
+{preferenceError && (
+  <p className="media-error" role="alert">{preferenceError}</p>
+)}
             <MealHistory key={user?.uid || 'signed-out'} />
           </div>
         </header>

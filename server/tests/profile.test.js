@@ -16,7 +16,10 @@ const firestorePath = require.resolve('firebase-admin/firestore');
 const db = {
   collection(name) { assert.equal(name, 'users'); return { doc: uid => uid }; },
   async runTransaction(callback) {
-    return callback({ get: async uid => ({ exists: profiles.has(uid) }),
+    return callback({ get: async uid => ({
+    exists: profiles.has(uid),
+    data: () => profiles.get(uid),
+  }),
       create: (uid, profile) => { assert.equal(profiles.has(uid), false); profiles.set(uid, profile); } });
   },
 };
@@ -36,6 +39,7 @@ test('profile uses verified identity and creates the documented defaults', async
   assert.deepEqual(profiles.get('alice'), { displayName: 'Alice', email: 'alice@example.com',
     companionStyle: 'casual', createdAt: timestamp, updatedAt: timestamp });
   assert.equal(response.body.profileReady, true);
+  assert.equal(response.body.companionStyle, 'casual');
 });
 test('optional name defaults to an empty string', async () => {
   assert.equal((await request(app).post('/api/profile').set('Authorization', 'Bearer test-bob').send({})).status, 201);
@@ -48,6 +52,7 @@ test('repeated initialization preserves preferences, identity, and original time
     .send({ displayName: 'New name' });
   assert.equal(response.status, 200);
   assert.deepEqual(profiles.get('alice'), existing);
+  assert.equal(response.body.companionStyle, 'athlete');
 });
 test('caller-supplied UIDs, emails, credentials, and malformed names are rejected', async () => {
   for (const body of [{ uid: 'bob' }, { email: 'bob@example.com' }, { password: 'never-store' },

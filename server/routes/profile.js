@@ -23,7 +23,12 @@ router.post('/', async (req, res, next) => {
     const ref = db.collection('users').doc(req.user.uid);
     const created = await db.runTransaction(async transaction => {
       const snapshot = await transaction.get(ref);
-      if (snapshot.exists) return false;
+      if (snapshot.exists) {
+  return {
+    created: false,
+    companionStyle: snapshot.data().companionStyle || 'casual',
+  };
+}
       transaction.create(ref, {
         displayName: body.displayName?.trim() || '',
         email: req.user.email || '',
@@ -31,9 +36,15 @@ router.post('/', async (req, res, next) => {
         createdAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       });
-      return true;
+      return {
+  created: true,
+  companionStyle: 'casual',
+};
     });
-    return res.status(created ? 201 : 200).json({ profileReady: true });
+    return res.status(created.created ? 201 : 200).json({
+  profileReady: true,
+  companionStyle: created.companionStyle,
+});
   } catch (error) {
     next(error);
   }

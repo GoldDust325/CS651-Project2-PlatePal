@@ -40,3 +40,26 @@ export async function initializeUserProfile() {
   }
   return response.json();
 }
+
+// BE-06: Save the authenticated user's companion preference.
+export async function updateCompanionPreference(style, options = {}) {
+  const origin = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/$/, '') || '';
+
+  const response = await authenticatedFetch(`${origin}/api/preferences`, {
+    method: 'PATCH',
+    signal: options.signal || AbortSignal.timeout(10000),
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({
+      companionStyle: style.toLowerCase(),
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error('Your companion preference could not be saved. Please retry.');
+  }
+
+  return response.json();
+}
