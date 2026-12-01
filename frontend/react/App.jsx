@@ -13,6 +13,7 @@ import { mealsApi } from './lib/meals';
 import { goalsApi } from './lib/goals';
 import { buildSourceMetadata, prepareMealForSave } from './lib/mealHistory';
 import { useAuth } from './AuthProvider';
+import { trackAnalyticsEvent } from './lib/firebase';
 import { initializeUserProfile, updateCompanionPreference } from './lib/auth';
 import '../css/app.css';
 
@@ -113,6 +114,12 @@ useEffect(() => {
         audioDuration: mealAudio?.duration,
       }));
       await mealsApi.save(body, { signal: request.signal });
+
+      trackAnalyticsEvent('meal_saved', {
+        photo_source: mealImage?.googlePhotoId ? 'google_photos' : 'local',
+        has_audio: !!mealAudio,
+        companion_style: companion.toLowerCase()
+      });
       // The meal is saved; now apply the planner's goals the user just reviewed.
       let goals;
       if (body.analysis.planUpdate) {
@@ -175,7 +182,12 @@ async function changeCompanion(value) {
     if (preferenceRequest.current === request) {
       clearAnalysis();
       setCompanion(value);
+
+      trackAnalyticsEvent('companion_changed', {
+        companion_style: value.toLowerCase()
+      });
     }
+
   } catch (error) {
     if (preferenceRequest.current === request
         && error.name !== 'AbortError') {
@@ -204,6 +216,13 @@ async function changeCompanion(value) {
     activeRequest.current = request;
     setLoading(true);
     setAnalysisError('');
+
+    trackAnalyticsEvent('meal_analysis_started', {
+      photo_source: mealImage?.googlePhotoId ? 'google_photos' : 'local',
+      has_audio: !!mealAudio,
+      companion_style: companion.toLowerCase()
+    });
+
     try {
       const result = await analyzeMeal({
         photo: mealImage?.file,
@@ -213,10 +232,26 @@ async function changeCompanion(value) {
         companion,
         signal: request.signal,
       });
-      if (activeRequest.current === request) setAnalysis(result);
+      
+    if (activeRequest.current === request) {
+      setAnalysis(result);
+
+      trackAnalyticsEvent('meal_analysis_completed', {
+        photo_source: mealImage?.googlePhotoId ? 'google_photos' : 'local',
+        has_audio: !!mealAudio,
+        companion_style: companion.toLowerCase()
+      });
+    }
+
     } catch (error) {
       if (activeRequest.current === request && error.name !== 'AbortError') {
         setAnalysisError(error.message || 'We could not analyze this meal. Please try again.');
+        trackAnalyticsEvent('meal_analysis_failed', {
+          photo_source: mealImage?.googlePhotoId ? 'google_photos' : 'local',
+          has_audio: !!mealAudio,
+          companion_style: companion.toLowerCase()
+        });
+
       }
     } finally {
       if (activeRequest.current === request) {
