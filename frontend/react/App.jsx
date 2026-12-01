@@ -179,7 +179,6 @@ async function changeCompanion(value) {
       ]),
     });
 
-    
     if (preferenceRequest.current === request) {
       clearAnalysis();
       setCompanion(value);
