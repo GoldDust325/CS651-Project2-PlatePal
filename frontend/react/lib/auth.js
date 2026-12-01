@@ -2,14 +2,44 @@ import {
   signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, signOut,
   setPersistence, browserLocalPersistence, browserSessionPersistence,
 } from 'firebase/auth';
-import { auth } from './firebase';
+import { auth, getGA4RequestHeaders } from './firebase';
 import { createAuthenticatedFetch } from './authenticatedRequest';
 
-export const authenticatedFetch = createAuthenticatedFetch({
+
+const baseAuthenticatedFetch = createAuthenticatedFetch({
   getUser: () => auth.currentUser,
   waitForSession: () => auth.authStateReady(),
   endSession: () => signOut(auth),
 });
+
+// AN-01: Attach GA4 identifiers only to the two
+// POST endpoints that generate backend Analytics events.
+export async function authenticatedFetch(url, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
+  const pathname = new URL(url, window.location.origin).pathname;
+
+  const needsAnalytics =
+    method === 'POST' &&
+    (pathname === '/api/analyze' || pathname === '/api/meals');
+
+  if (!needsAnalytics) {
+    return baseAuthenticatedFetch(url, options);
+  }
+
+  const analyticsHeaders = await getGA4RequestHeaders();
+
+  const headers = new Headers(options.headers);
+
+  for (const [name, value] of Object.entries(analyticsHeaders)) {
+    headers.set(name, value);
+  }
+
+  return baseAuthenticatedFetch(url, {
+    ...options,
+    headers
+  });
+}
+
 
 export async function signInAccount({ email, password, remember }) {
   await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);

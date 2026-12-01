@@ -4,6 +4,7 @@
 // Express Backend & API
 
 const express = require("express");
+const { trackBackendEvent } = require("../services/ga4Analytics");
 const {
     saveMeal,
     listMeals,
@@ -18,20 +19,27 @@ function handleMealError(error, next) {
     next(error);
 }
 
+
 // POST /api/meals
 // Save a meal only after the user reviews the analysis.
 router.post("/", async (req, res, next) => {
     try {
         const result = await saveMeal(req.user.uid, req.body);
 
+        // AN-01: Track successful Firestore meal saves.
+        await trackBackendEvent(req, "server_meal_saved");
+
         res.status(201).json({
             message: "Meal saved successfully",
             ...result
         });
     } catch (error) {
+        // AN-01: Track backend meal-saving failures.
+        await trackBackendEvent(req, "server_meal_save_failed");
         handleMealError(error, next);
     }
 });
+
 
 // GET /api/meals
 // Retrieve only the authenticated user's meals.

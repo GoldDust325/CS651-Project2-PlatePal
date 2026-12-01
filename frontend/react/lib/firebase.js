@@ -1,6 +1,11 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator } from 'firebase/auth';
-import { getAnalytics, isSupported, logEvent } from 'firebase/analytics';
+import {
+  getAnalytics,
+  isSupported,
+  logEvent,
+  getGoogleAnalyticsClientId
+} from 'firebase/analytics';
 
 
 // Public Firebase web configuration; this is not an Admin/service-account key.
@@ -36,6 +41,50 @@ export async function trackAnalyticsEvent(eventName, params = {}) {
     logEvent(analytics, eventName, params);
   }
 }
+
+
+export async function getGA4RequestHeaders() {
+  const analytics = await analyticsReady;
+  if (!analytics) return {};
+
+  try {
+    const clientId = await Promise.race([
+      getGoogleAnalyticsClientId(analytics),
+      new Promise(resolve => setTimeout(() => resolve(null), 1000))
+    ]);
+
+    if (!/^\d{1,20}\.\d{1,20}$/.test(clientId || '')) {
+      return {};
+    }
+
+    const headers = {
+      'X-GA-Client-ID': clientId
+    };
+
+    if (typeof window.gtag === 'function') {
+      const sessionId = await Promise.race([
+        new Promise(resolve => {
+          window.gtag(
+            'get',
+            analytics.app.options.measurementId,
+            'session_id',
+            resolve
+          );
+        }),
+        new Promise(resolve => setTimeout(() => resolve(null), 500))
+      ]);
+
+      if (/^\d{8,13}$/.test(String(sessionId ?? ''))) {
+        headers['X-GA-Session-ID'] = String(sessionId);
+      }
+    }
+
+    return headers;
+  } catch {
+    return {};
+  }
+}
+
 
 
 // Emulator use is restricted to local development, never a production build.

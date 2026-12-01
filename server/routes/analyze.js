@@ -6,6 +6,8 @@
 
 const express = require("express");
 const { analyzeMeal } = require("../services/adkClient");
+const { trackBackendEvent } = require("../services/ga4Analytics");
+
 
 const router = express.Router();
 
@@ -89,13 +91,25 @@ if (!["local", "google_photos"].includes(photoSource)) {
             };
         }
 
+        
         const result = await analyzeMeal(analysisRequest, {
             authorization: req.headers.authorization
         });
+
+        // AN-01: Record successful backend meal analysis.
+        await trackBackendEvent(req, "server_meal_analysis_completed", {
+            photo_source: photoSource,
+            has_audio: audio ? 1 : 0,
+            companion_style: companionStyle
+        });
+
         return res.status(200).json(result);
     } catch (error) {
+        // AN-01: Record backend processing failures.
+        await trackBackendEvent(req, "server_meal_analysis_failed");
         next(error);
     }
+
 });
 
 module.exports = router;
