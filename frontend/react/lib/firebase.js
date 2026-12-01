@@ -1,5 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator } from 'firebase/auth';
+import { getAnalytics, isSupported, logEvent } from 'firebase/analytics';
+
 
 // Public Firebase web configuration; this is not an Admin/service-account key.
 // Other projects can supply VITE_FIREBASE_CONFIG as a complete JSON object.
@@ -8,10 +10,33 @@ const teamConfig = {
   authDomain: 'cs651-platepal-project2.firebaseapp.com',
   projectId: 'cs651-platepal-project2',
   appId: '1:1093919822699:web:627e6cf9301791d079722e',
+  measurementId: 'G-S0Q2KRZX8T',
+
 };
 
 const config = import.meta.env.VITE_FIREBASE_CONFIG?.trim();
-export const auth = getAuth(initializeApp(config ? JSON.parse(config) : teamConfig));
+const firebaseApp = initializeApp(
+  config ? JSON.parse(config) : teamConfig
+);
+
+export const auth = getAuth(firebaseApp);
+
+// Initialize Google Analytics when supported by the browser.
+const analyticsReady = typeof window !== 'undefined'
+  ? isSupported()
+      .then(supported => supported ? getAnalytics(firebaseApp) : null)
+      .catch(() => null)
+  : Promise.resolve(null);
+
+// Reusable function for tracking PlatePal events.
+export async function trackAnalyticsEvent(eventName, params = {}) {
+  const analytics = await analyticsReady;
+
+  if (analytics) {
+    logEvent(analytics, eventName, params);
+  }
+}
+
 
 // Emulator use is restricted to local development, never a production build.
 if (import.meta.env.DEV && import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_URL) {

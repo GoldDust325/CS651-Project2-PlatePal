@@ -8,6 +8,7 @@ import { useAuth } from './AuthProvider';
 import { signInAccount, registerAccount, initializeUserProfile } from './lib/auth';
 import { authMessage } from './lib/authMessages';
 import tableCompanion from '../images/table-companion.png';
+import { trackAnalyticsEvent } from './lib/firebase';
 import '../css/signin.css';
 
 export default function SignIn() {
@@ -55,6 +56,10 @@ export default function SignIn() {
     setError('');
     try {
       const credential = account ? await registerAccount(account) : await signInAccount(credentials);
+      trackAnalyticsEvent(account ? 'sign_up' : 'login', {
+        method: 'password'
+      });
+
       profileUser.current = credential.user.uid;
       setCredentials(current => ({ ...current, password: '' }));
       setShowAccountForm(false);
